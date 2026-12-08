@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 补充 `ShutdownSignal::wait_timeout` deadline 与触发竞态路径的确定性回归测试。
+
 ## [0.5.0] - 2026-09-27
 
 ### 变更
