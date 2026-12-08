@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! 公开 API 烟雾：ErrorKind / Shutdown 表面。
 use std::time::Duration;
 
@@ -13,7 +19,7 @@ fn test_public_api_basics() {
     let _boxed: BoxError = Box::new(std::io::Error::other("oops"));
     let _result: XResult<()> = Err(err);
 
-    let _state: ComponentState = ComponentState::Created;
+    let _: ComponentState = ComponentState::Created;
     let (_guard, _signal) = ShutdownSignal::new();
 }
 

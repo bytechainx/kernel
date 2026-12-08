@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "基准测试允许直接断言与异常中止"
+)]
 //! kernel 热路径基准：错误分类查询与关停信号观察。
 use std::hint::black_box;
 use std::time::Instant;
@@ -25,10 +31,13 @@ fn main() {
         }
     }
     let elapsed = start.elapsed();
-    assert_eq!(observed, n);
-    println!(
-        "bench_kernel_lifecycle: iters={n} total={elapsed:?} per_iter={:?} observed={}",
-        elapsed / n,
-        black_box(observed)
-    );
+    assert_eq!(observed, n, "热路径观测次数应与迭代次数一致");
+    #[expect(clippy::print_stdout, reason = "基准测试需要向标准输出打印耗时统计")]
+    {
+        println!(
+            "bench_kernel_lifecycle: iters={n} total={elapsed:?} per_iter={:?} observed={}",
+            elapsed / n,
+            black_box(observed)
+        );
+    }
 }

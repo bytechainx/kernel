@@ -212,6 +212,7 @@ impl XError {
     // -- 构建器 ------------------------------------------------------------
 
     /// 附加底层 error source，保持原有 [`ErrorKind`] 不变。
+    #[must_use]
     pub fn with_source(mut self, source: impl Into<BoxError>) -> Self {
         self.source = Some(source.into());
         self
@@ -269,7 +270,8 @@ impl fmt::Debug for XError {
 
 impl std::error::Error for XError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.source.as_ref().map(|e| e.as_ref() as &(dyn std::error::Error + 'static))
+        let err: &(dyn std::error::Error + 'static) = self.source.as_deref()?;
+        Some(err)
     }
 }
 

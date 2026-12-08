@@ -13,7 +13,13 @@
 
 #![cfg_attr(
     test,
-    allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        reason = "单元测试允许断言失败与毒锁 panic 注入"
+    )
 )]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

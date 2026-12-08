@@ -15,9 +15,9 @@
 //! **本版本不公开 `Component` trait。**
 
 #[cfg(loom)]
-use loom::sync::{Arc, Condvar, Mutex};
+use loom::sync::{Arc, Condvar, Mutex, PoisonError};
 #[cfg(not(loom))]
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 #[cfg(not(loom))]
 use std::time::Duration;
 
@@ -63,12 +63,9 @@ impl ComponentState {
         matches!(
             (self, to),
             (ComponentState::Created, ComponentState::Starting)
-                | (ComponentState::Starting, ComponentState::Running)
-                | (ComponentState::Starting, ComponentState::Failed)
-                | (ComponentState::Running, ComponentState::Draining)
-                | (ComponentState::Running, ComponentState::Failed)
-                | (ComponentState::Draining, ComponentState::Stopped)
-                | (ComponentState::Draining, ComponentState::Failed)
+                | (ComponentState::Starting, ComponentState::Running | ComponentState::Failed)
+                | (ComponentState::Running, ComponentState::Draining | ComponentState::Failed)
+                | (ComponentState::Draining, ComponentState::Stopped | ComponentState::Failed)
         )
     }
 
@@ -76,6 +73,10 @@ impl ComponentState {
     ///
     /// 合法转换返回 `Ok(to)`，非法转换返回 `Err(LifecycleError)`。
     /// 此方法不会 panic。
+    ///
+    /// # Errors
+    ///
+    /// 当 `(self, to)` 不在合法生命周期转换表中时返回 [`LifecycleError`]。
     pub fn try_transition(self, to: ComponentState) -> Result<ComponentState, LifecycleError> {
         if self.can_transition_to(to) { Ok(to) } else { Err(LifecycleError { from: self, to }) }
     }
@@ -147,7 +148,7 @@ impl ShutdownSignal {
     ///
     /// 锁中毒时按 SPEC §10.2 用 `into_inner` 恢复，不把 poison 当作对外 panic 合同。
     pub fn is_triggered(&self) -> bool {
-        let triggered = self.inner.triggered.lock().unwrap_or_else(|e| e.into_inner());
+        let triggered = self.inner.triggered.lock().unwrap_or_else(PoisonError::into_inner);
         *triggered
     }
 
@@ -156,9 +157,9 @@ impl ShutdownSignal {
     /// 使用 `while !triggered` 循环配合 [`Condvar::wait`]，确保不会出现
     /// lost wake-up。锁中毒时按 SPEC §10.2 用 `into_inner` 恢复。
     pub fn wait(&self) {
-        let mut triggered = self.inner.triggered.lock().unwrap_or_else(|e| e.into_inner());
+        let mut triggered = self.inner.triggered.lock().unwrap_or_else(PoisonError::into_inner);
         while !*triggered {
-            triggered = self.inner.cv.wait(triggered).unwrap_or_else(|e| e.into_inner());
+            triggered = self.inner.cv.wait(triggered).unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -178,7 +179,7 @@ impl ShutdownSignal {
     /// 在 `cfg(loom)` 下不可用（loom Condvar 无 `wait_timeout`）。
     #[cfg(not(loom))]
     pub fn wait_timeout(&self, timeout: Duration) -> Result<bool, WaitTimeoutError> {
-        let mut triggered = self.inner.triggered.lock().unwrap_or_else(|e| e.into_inner());
+        let mut triggered = self.inner.triggered.lock().unwrap_or_else(PoisonError::into_inner);
         if *triggered {
             return Ok(true);
         }
@@ -190,8 +191,11 @@ impl ShutdownSignal {
                 return Ok(false);
             }
             let remaining = deadline.saturating_duration_since(now);
-            let (guard, result) =
-                self.inner.cv.wait_timeout(triggered, remaining).unwrap_or_else(|e| e.into_inner());
+            let (guard, result) = self
+                .inner
+                .cv
+                .wait_timeout(triggered, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
             triggered = guard;
             if result.timed_out() && !*triggered {
                 return Ok(false);
@@ -221,7 +225,7 @@ impl ShutdownGuard {
     /// 此方法消费 `guard`，触发后不可重置。
     /// SPEC §7.6 顺序：持同一 mutex → 设 true → `notify_all` → 释放锁。
     pub fn trigger(self) {
-        let mut triggered = self.inner.triggered.lock().unwrap_or_else(|e| e.into_inner());
+        let mut triggered = self.inner.triggered.lock().unwrap_or_else(PoisonError::into_inner);
         *triggered = true;
         self.inner.cv.notify_all();
     }
@@ -331,11 +335,10 @@ mod tests {
     #[test]
     fn test_wait_before_trigger() {
         let (guard, signal) = ShutdownSignal::new();
-        let signal_clone = signal.clone();
 
         let handle = thread::spawn(move || {
-            signal_clone.wait();
-            assert!(signal_clone.is_triggered());
+            signal.wait();
+            assert!(signal.is_triggered());
         });
 
         // Small delay to ensure waiter is parked
@@ -382,6 +385,7 @@ mod tests {
         let cloned = signal.clone();
         assert!(cloned.is_triggered());
         cloned.wait(); // should return immediately
+        assert!(signal.is_triggered());
     }
 
     // -- Shutdown: signal 可 Clone ---------------------------------------
@@ -534,6 +538,8 @@ mod tests {
 
     #[test]
     fn wait_timeout_notify_without_trigger_keeps_original_deadline() {
+        // 上界：原 deadline 80ms + slack，避免伪唤醒后无限等或重算更长 deadline。
+        const SLACK: Duration = Duration::from_millis(80);
         let (_g, s) = ShutdownSignal::new();
         let waiter = {
             let signal = s.clone();
@@ -551,8 +557,6 @@ mod tests {
         let (result, elapsed) = waiter.join().expect("waiter"); // PANIC: 测试内前置断言；失败即测试失败
         assert_eq!(result, Ok(false));
         assert!(elapsed >= Duration::from_millis(50));
-        // 上界：原 deadline 80ms + slack，避免伪唤醒后无限等或重算更长 deadline。
-        const SLACK: Duration = Duration::from_millis(80);
         assert!(
             elapsed <= Duration::from_millis(80) + SLACK,
             "elapsed={elapsed:?} 超过原 80ms deadline + slack"
@@ -562,12 +566,11 @@ mod tests {
     #[test]
     fn wait_timeout_true_after_trigger_from_other_thread() {
         let (guard, signal) = ShutdownSignal::new();
-        let s2 = signal.clone();
         let h = thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(10));
             guard.trigger();
         });
-        assert!(s2.wait_timeout(Duration::from_secs(2)).unwrap());
+        assert!(signal.wait_timeout(Duration::from_secs(2)).unwrap());
         h.join().unwrap();
     }
 
@@ -583,7 +586,7 @@ mod tests {
             thread::spawn(move || s.wait_timeout(Duration::from_secs(1)))
         };
         thread::sleep(Duration::from_millis(300));
-        *signal.inner.triggered.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        *signal.inner.triggered.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
         assert_eq!(waiter.join().expect("waiter"), Ok(true));
     }
 }

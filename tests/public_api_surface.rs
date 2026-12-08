@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! 公开消费面全量驱动：每个 crate 根 re-export 类型/构造器/方法至少调用一次并断言结果。
 
 use std::error::Error;
@@ -25,8 +31,8 @@ fn error_constructors_and_queries() {
         assert_eq!(e.kind(), kind);
         assert_eq!(e.is_retryable(), kind == ErrorKind::Transient);
         assert_eq!(e.is_bug(), kind == ErrorKind::Invariant);
-        assert!(!e.context().is_empty());
-        assert!(!e.to_string().is_empty());
+        assert_ne!(e.context(), "");
+        assert_ne!(e.to_string(), "");
     }
     let e = XError::transient_after("a", Duration::from_millis(5));
     assert_eq!(e.retry_after(), Some(Duration::from_millis(5)));

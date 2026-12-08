@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! SPEC-KERNEL-002 §11.4 — 编译期面。
 //!
 //! `static_assertions` 证明 trait 边界；`error` 模块的 rustdoc `compile_fail` 另从真实

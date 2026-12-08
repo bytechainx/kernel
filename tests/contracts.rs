@@ -1,10 +1,16 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
-//! 错误分类与生命周期合同：ErrorKind / ComponentState。
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
+//! 错误分类与生命周期合同：`ErrorKind` / `ComponentState`。
 
 use kernel::{ComponentState, ErrorKind, XError};
 use proptest::prelude::*;
 
-/// ComponentState 合法边全枚举 + 非法边全矩阵。
+/// `ComponentState` 合法边全枚举 + 非法边全矩阵。
 #[test]
 fn component_state_transition_matrix() {
     use ComponentState::*;
