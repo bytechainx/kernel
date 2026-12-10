@@ -10,6 +10,24 @@
 //!
 //! 0.5.0 移除时间类型、时钟与时间持久化公开面；调用方直接使用独立 `temporal` crate，
 //! 并在自己的边界显式转换错误。`kernel` 与 `temporal` 互不依赖。
+//!
+//! # Examples
+//!
+//! ```
+//! use kernel::{ComponentState, ErrorKind, ShutdownSignal, XError};
+//!
+//! let err = XError::transient("upstream throttled");
+//! assert_eq!(err.kind(), ErrorKind::Transient);
+//! assert!(err.is_retryable());
+//!
+//! let next = ComponentState::Created.try_transition(ComponentState::Starting);
+//! assert_eq!(next, Ok(ComponentState::Starting));
+//!
+//! let (guard, signal) = ShutdownSignal::new();
+//! assert!(!signal.is_triggered());
+//! guard.trigger();
+//! assert!(signal.is_triggered());
+//! ```
 
 #![cfg_attr(
     test,
@@ -25,6 +43,17 @@
 #![deny(missing_docs)]
 #![deny(unreachable_pub)]
 
+/// 按调用方反应分类的错误语义模块。
+///
+/// # Examples
+///
+/// ```
+/// use kernel::{ErrorKind, XError};
+///
+/// let err = XError::invalid("missing symbol");
+/// assert_eq!(err.kind(), ErrorKind::Invalid);
+/// assert!(!err.is_retryable());
+/// ```
 pub mod error;
 pub mod lifecycle;
 
