@@ -2,3 +2,5 @@
 /kernel-live-receipt.json
 /graft/
 .omc/
+/.local/
+/.worktrees/

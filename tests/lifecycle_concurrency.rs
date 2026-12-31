@@ -1,3 +1,8 @@
+// [INPUT]: kernel::ShutdownSignal 与标准库线程同步原语。
+// [OUTPUT]: 验证并发唤醒、触发次序和重复关停。
+// [POS]: kernel 生命周期接口的多线程集成测试。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -85,10 +90,9 @@ fn test_trigger_before_wait_all_signals() {
 fn test_stress_concurrent() {
     for _ in 0..1000 {
         let (guard, signal) = ShutdownSignal::new();
-        let s = signal.clone();
 
         let h = thread::spawn(move || {
-            s.wait();
+            signal.wait();
         });
 
         thread::yield_now();
