@@ -4,7 +4,7 @@
 - 治理版本：`2.0.0`
 - repo_id：`kernel`（profile `rust-module`）
 - canonical：GitHub `bytechainx/kernel`（repository_id 1384264389，默认分支 `main`）
-- mirror：GitLab `xhyperium/type/kernel`（project_id 33，github_to_gitlab）
+- mirror：GitLab `foundation/type/kernel`（project_id 33，github_to_gitlab）
 - CI/CD 平台：GitLab Only（Verified Before Push，禁止双 pushurl 与直推 main）
 - policy_id：`repository-governance`
 - 适用检查项（10）：`repository_identity`、`branch_policy`、`ci_authority`、`mirror_configuration`、`verified_before_push`、`promotion_isolation`、`cargo_format`、`cargo_clippy`、`cargo_test`、`cargo_doc`
